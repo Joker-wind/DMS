@@ -11,6 +11,16 @@
 
 包含未标定的头部姿态近似估计。当前不做身份识别、疲劳或行为判断，通用权重不支持香烟类别。半身画面中下肢点与遮挡区域关键点可能不可靠。
 
+## Windows NVIDIA GPU 视频测试（当前源码）
+
+本机实测环境为 Windows、Python 3.13 x64、RTX 3060、驱动 610.60。安装需要支持 CUDA 13.2 的 NVIDIA 驱动。
+
+1. 在源码目录运行 `install_gpu.bat`，安装 CUDA 版 PyTorch 并验证 GPU 张量运算。
+2. 首次获取模型权重时运行 `.venv/Scripts/python download_weights.py`。
+3. 把视频拖到 `benchmark_video.bat`。启动器使用 GPU 0，四模型并行。报告写入 `realtime_perception/outputs/benchmark-*/comparison.json`，其中包含设备名称和 CUDA 版本。
+
+如需 CPU 对照，当前源码提供 `benchmark_video_cpu.bat`。下文的发行压缩包使用其自带的 CPU 启动器。
+
 ## 推荐：完整测试包
 
 在 [Releases](https://github.com/Joker-wind/DMS/releases) 下载 `FourModelTest-parallel.zip`，其中包含四个预训练权重。解压后安装 Python 3.12 x64，运行 `install_cpu.bat`。安装依赖需要联网。

@@ -1,3 +1,5 @@
+当前 GitHub 源码版：NVIDIA GPU 用户运行 install_gpu.bat，按 README.md 获取权重，再将视频拖到 benchmark_video.bat。源码版的 CPU 入口为 benchmark_video_cpu.bat。以下为原版发行压缩包说明。
+
 四模型跨电脑视频测速包（Windows）
 
 一、安装
