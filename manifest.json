@@ -1,13 +1,13 @@
 [
   {
     "path": "realtime_perception/app.py",
-    "bytes": 20554,
-    "sha256": "2ea99071b81f51a210d736fb3c9ad72c82a95fd5beac6b646bb8b9ed95e172aa"
+    "bytes": 20204,
+    "sha256": "b82faee2986edb4fd55f1b218e07c6fe989091377908fd84ccd25bdcf7280365"
   },
   {
     "path": "realtime_perception/benchmark_video.py",
-    "bytes": 4001,
-    "sha256": "08a5da2c3ae211fc01bc34ef844e2097c70a8f4e4369168a0ce5eab91ad7668f"
+    "bytes": 3934,
+    "sha256": "8782ab3438a621c9adb07634bb0c8cd6ed2df37ef7c97fa99d571528eaddd047"
   },
   {
     "path": "realtime_perception/test_geometry.py",
@@ -16,8 +16,8 @@
   },
   {
     "path": "realtime_perception/start_camera.bat",
-    "bytes": 214,
-    "sha256": "cc9d0cfb252f3c3cfba7065b66c8a039d846905edf98fb2c649c9b9ea6d00adc"
+    "bytes": 220,
+    "sha256": "4eaa1ca5a9c8aa252db71b6d1560944d6f8d82141c2417cfc56b9bc254770c25"
   },
   {
     "path": "realtime_perception/weights/yolov8n-face.pt",
@@ -26,18 +26,18 @@
   },
   {
     "path": "realtime_perception/weights/yolov8n-face.source.json",
-    "bytes": 198,
-    "sha256": "9f068dbdf52bf29cc75d42c471d5f1aab3571923edf3204bed01de4dd48ca8d5"
+    "bytes": 195,
+    "sha256": "0635bef17542aed6beb25c421b3375e0478aad0cb5f6dc084ec53d8ef3b1928a"
   },
   {
     "path": "realtime_perception/vendor/HRNet-demo/lib/models/hrnet.py",
-    "bytes": 18781,
-    "sha256": "4c1f00dbc8a784cee5442dd17b404a4c5b44cc0e63fec53a7bb3ac965180324e"
+    "bytes": 18302,
+    "sha256": "8e75ad3a9e703f74ac02ef8b9e3d3cdbe719eaeb2956dec7ba0af2ffd9129a4b"
   },
   {
     "path": "realtime_perception/vendor/HRNet-demo/experiments/wflw/face_alignment_wflw_hrnet_w18.yaml",
-    "bytes": 1434,
-    "sha256": "f0fb5b66eeb800eaaf88106b52825f970dc9d6abc2a515735f0a49127e2aa155"
+    "bytes": 1355,
+    "sha256": "57cd018e447808bdcef46a278d14ff54431cdb6de32e372303fbe01c35704508"
   },
   {
     "path": "realtime_perception/vendor/HRNet-demo/smoke/model.pth",
@@ -56,8 +56,8 @@
   },
   {
     "path": "realtime_perception/vendor/HRNet-demo/FACE_UPSTREAM.md",
-    "bytes": 6648,
-    "sha256": "ba9a69f510023c2dc42260f55525030c51be0b5c9b92905870cc9d9ba37a13db"
+    "bytes": 6467,
+    "sha256": "db0176942963fb85eb184cf8f21abcf5d6cb2262d74056899ee66dc009870dc4"
   },
   {
     "path": "yolo_objects/weights/yolov8s.pt",
@@ -66,7 +66,7 @@
   },
   {
     "path": "yolo_objects/weights/yolov8s.source.json",
-    "bytes": 193,
-    "sha256": "9736dd559fc00f2aed493bcbd6682a54991f6cce3b721592b54b43981e33d589"
+    "bytes": 190,
+    "sha256": "822feee6f4bab556ee274fe1a823ee774b2eec4c6912ab538fa0514ea421b6e4"
   }
 ]

@@ -475,4 +475,3 @@ def get_face_alignment_net(config, **kwargs):
     model.init_weights(pretrained=pretrained)
 
     return model
-

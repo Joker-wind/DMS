@@ -3,9 +3,9 @@
 ## News
 - [2020/03/13] Our paper is accepted by TPAMI: [Deep High-Resolution Representation Learning for Visual Recognition](https://arxiv.org/pdf/1908.07919.pdf).
 
-## Introduction 
-This is the official code of [High-Resolution Representations for Facial Landmark Detection](https://arxiv.org/pdf/1904.04514.pdf). 
-We extend the high-resolution representation (HRNet) [1] by augmenting the high-resolution representation by aggregating the (upsampled) 
+## Introduction
+This is the official code of [High-Resolution Representations for Facial Landmark Detection](https://arxiv.org/pdf/1904.04514.pdf).
+We extend the high-resolution representation (HRNet) [1] by augmenting the high-resolution representation by aggregating the (upsampled)
 representations from all the parallel convolutions, leading to stronger representations. The output representations are fed into
 classifier. We evaluate our methods on four datasets, COFW, AFLW, WFLW and 300W.
 
@@ -56,7 +56,7 @@ The model is trained on AFLW *train* and evaluated on AFLW *full* and *frontal*.
 
 ## Quick start
 #### Environment
-This code is developed using on Python 3.6 and PyTorch 1.0.0 on Ubuntu 16.04 with NVIDIA GPUs. Training and testing are 
+This code is developed using on Python 3.6 and PyTorch 1.0.0 on Ubuntu 16.04 with NVIDIA GPUs. Training and testing are
 performed using 1 NVIDIA P40 GPU with CUDA 9.0 and cuDNN 7.0. Other platforms or GPUs are not fully tested.
 
 #### Install
@@ -67,7 +67,7 @@ performed using 1 NVIDIA P40 GPU with CUDA 9.0 and cuDNN 7.0. Other platforms or
 pip install -r requirements.txt
 ````
 3. Clone the project
-````bash 
+````bash
 git clone https://github.com/HRNet/HRNet-Facial-Landmark-Detection.git
 ````
 
@@ -105,7 +105,7 @@ HRNet-Facial-Landmark-Detection
    |   |-- images
    |-- cofw
    |   |-- COFW_test_color.mat
-   |   |-- COFW_train_color.mat  
+   |   |-- COFW_train_color.mat
    |-- wflw
    |   |-- face_landmarks_wflw_test.csv
    |   |-- face_landmarks_wflw_test_blur.csv
@@ -129,18 +129,18 @@ python tools/train.py --cfg experiments/wflw/face_alignment_wflw_hrnet_w18.yaml
 
 #### Test
 ````bash
-python tools/test.py --cfg <CONFIG-FILE> --model-file <MODEL WEIGHT> 
+python tools/test.py --cfg <CONFIG-FILE> --model-file <MODEL WEIGHT>
 # example:
 python tools/test.py --cfg experiments/wflw/face_alignment_wflw_hrnet_w18.yaml --model-file HR18-WFLW.pth
 ````
 
- 
+
 ## Other applications of HRNets (codes and models):
 * [Human pose estimation](https://github.com/leoxiaobin/deep-high-resolution-net.pytorch)
 * [Semantic segmentation](https://github.com/HRNet/HRNet-Semantic-Segmentation)
 * [Object detection](https://github.com/HRNet/HRNet-Object-Detection)
 * [Image classification](https://github.com/HRNet/HRNet-Image-Classification)
- 
+
 ## Citation
 If you find this work or code is helpful in your research, please cite:
 ````
@@ -153,8 +153,8 @@ If you find this work or code is helpful in your research, please cite:
 
 @article{WangSCJDZLMTWLX19,
   title={Deep High-Resolution Representation Learning for Visual Recognition},
-  author={Jingdong Wang and Ke Sun and Tianheng Cheng and 
-          Borui Jiang and Chaorui Deng and Yang Zhao and Dong Liu and Yadong Mu and 
+  author={Jingdong Wang and Ke Sun and Tianheng Cheng and
+          Borui Jiang and Chaorui Deng and Yang Zhao and Dong Liu and Yadong Mu and
           Mingkui Tan and Xinggang Wang and Wenyu Liu and Bin Xiao},
   journal   = {TPAMI}
   year={2019}
@@ -162,6 +162,5 @@ If you find this work or code is helpful in your research, please cite:
 ````
 
 ## Reference
-[1] Deep High-Resolution Representation Learning for Visual Recognition. Jingdong Wang, Ke Sun, Tianheng Cheng, 
+[1] Deep High-Resolution Representation Learning for Visual Recognition. Jingdong Wang, Ke Sun, Tianheng Cheng,
     Borui Jiang, Chaorui Deng, Yang Zhao, Dong Liu, Yadong Mu, Mingkui Tan, Xinggang Wang, Wenyu Liu, Bin Xiao. Accepted by TPAMI.  [download](https://arxiv.org/pdf/1908.07919.pdf)
-
