@@ -1,0 +1,9 @@
+ultralytics==8.4.231
+yacs==0.1.8
+PyYAML==6.0.3
+numpy==2.2.3
+Pillow==11.1.0
+opencv-python==5.0.0.93
+mmengine==0.10.7
+torch==2.15.0
+torchvision==0.29.2
