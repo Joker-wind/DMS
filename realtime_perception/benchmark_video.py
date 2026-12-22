@@ -51,13 +51,13 @@ def main():
             result.update(pipeline_mean_ms=float(values.mean()),pipeline_p50_ms=float(np.percentile(values,50)),
                           pipeline_p95_ms=float(np.percentile(values,95)),pipeline_throughput_fps=float(1000/values.mean()),
                           stage_mean_ms={k:float(np.mean([r['stage_ms'].get(k,0) for r in kept]))
-                                         for k in ['yolo_objects_ms','yolo_face_ms','hrnet_face_ms','hrnet_body_ms']})
+                                         for k in ['yolo_objects_ms','yolo_face_ms','yolo_cigarette_ms','hrnet_face_ms','hrnet_body_ms']})
         results.append(result)
     report={'video_name':video.name,'video_sha256':digest.hexdigest(),'video_bytes':video.stat().st_size,
             'system':platform.platform(),'processor':platform.processor(),'python':platform.python_version(),
             'torch':torch.__version__,'torch_cuda':torch.version.cuda,'device':args.device,'threads':args.threads,
             'gpu':torch.cuda.get_device_name(int(args.device)) if args.device.isdecimal() and torch.cuda.is_available() else None,
-            'results':results,'method':'Four models; all video frames processed; no preview or video recording. Stage times overlap in parallel mode. FPS is model-pipeline throughput, not camera FPS or screen latency.'}
+            'results':results,'method':'Five models; all video frames processed; no preview or video recording. Stage times overlap in parallel mode. FPS is model-pipeline throughput, not camera FPS or screen latency.'}
     (folder/'comparison.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     print('\n'+json.dumps(results,ensure_ascii=False,indent=2))
     print('\nSend back this report:',folder/'comparison.json')

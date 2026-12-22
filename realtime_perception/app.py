@@ -1,4 +1,4 @@
-"""Pretrained-only perception: YOLOv8 objects + YOLOv8 face + HRNet98."""
+"""Driver perception with three YOLO detectors and two HRNet models."""
 import argparse
 import json
 import sys
@@ -85,6 +85,7 @@ class Models:
             raise RuntimeError('CUDA unavailable; use --device cpu or install CUDA-enabled PyTorch')
         self.objects=YOLO(str(ROOT.parent/'yolo_objects/weights/yolov8s.pt'))
         self.faces=YOLO(str(ROOT/'weights/yolov8n-face.pt'))
+        self.cigarettes = YOLO(str(ROOT / 'weights/cigarette-v8s.pt'))
         self.object_ids=[i for i,n in self.objects.names.items() if n in {'cell phone','cup','bottle'}]
         vendor=ROOT/'vendor/HRNet-demo'
         sys.path.insert(0,str(vendor/'lib/models'))
@@ -122,7 +123,7 @@ class Models:
             self.body_model=PoseHighResolutionNet(body_cfg)
             self.body_model.load_state_dict(body_state,strict=True)
             self.body_model.to(self.device).eval()
-        self.executor=ThreadPoolExecutor(max_workers=2) if parallel else None
+        self.executor=ThreadPoolExecutor(max_workers=3) if parallel else None
 
     @staticmethod
     def timed(function,*args,**kwargs):
@@ -161,17 +162,26 @@ class Models:
         timings={}
         object_options=dict(device=self.device,classes=self.object_ids+([0] if self.body_model else []),conf=conf,imgsz=640,verbose=False)
         face_options=dict(device=self.device,conf=conf,imgsz=640,verbose=False)
+        cigarette_options = dict(face_options, imgsz=960)
         if self.executor:
+            cigarette_job = self.executor.submit(self.timed, self.cigarettes.predict, frame, **cigarette_options)
             object_job=self.executor.submit(self.timed,self.objects.predict,frame,**object_options)
             face_job=self.executor.submit(self.timed,self.faces.predict,frame,**face_options)
             object_results,timings['yolo_objects_ms']=object_job.result()
             face_results,timings['yolo_face_ms']=face_job.result()
+            cigarette_results, timings['yolo_cigarette_ms'] = cigarette_job.result()
         else:
             object_results,timings['yolo_objects_ms']=self.timed(self.objects.predict,frame,**object_options)
             face_results,timings['yolo_face_ms']=self.timed(self.faces.predict,frame,**face_options)
+            cigarette_results, timings['yolo_cigarette_ms'] = self.timed(
+                self.cigarettes.predict, frame, **cigarette_options)
         objects=object_results[0];face_result=face_results[0]
         detections=[{'class_id':int(b.cls.item()),'label':self.objects.names[int(b.cls.item())],
                      'confidence':float(b.conf.item()),'xyxy':b.xyxy[0].tolist()} for b in objects.boxes if int(b.cls.item())!=0]
+        # Reserve ID 80 after the COCO range. Local cigarette class 0 would collide with person.
+        for box in cigarette_results[0].boxes:
+            detections.append({'class_id': 80, 'label': 'cigarette',
+                               'confidence': float(box.conf.item()), 'xyxy': box.xyxy[0].tolist()})
         persons=[b.xyxy[0].tolist() for b in objects.boxes if int(b.cls.item())==0]
         face_boxes=[{'xyxy':b.xyxy[0].tolist(),'confidence':float(b.conf.item())} for b in face_result.boxes]
         # Single-driver prototype: pick largest face. Not identity tracking.
@@ -338,9 +348,9 @@ def main():
         summary={'processed_frames':count,'no_face_frames':no_face,'mean_processing_ms':float(np.mean(times)) if times else None,
                  'scheduling':'serial' if args.serial else 'parallel',
                  'wall_seconds':time.monotonic()-t0,'output':str(output.resolve()),'device':args.device,
-                 'models':['YOLOv8s-COCO','YOLOv8n-face','HRNet-W18-WFLW98']+(['HRNet-W32-COCO17'] if not args.no_body_pose else []),
+                 'models':['YOLOv8s-COCO','YOLOv8n-face','YOLOv8s-cigarette','HRNet-W18-WFLW98']+(['HRNet-W32-COCO17'] if not args.no_body_pose else []),
                  'pose':'approximate_uncalibrated','video_recorded':bool(args.save_video),
-                 'limitations':['No identity recognition or behavior decisions','No cigarette class in COCO weights',
+                 'limitations':['No identity recognition or behavior decisions','Cigarette detections alone do not establish smoking',
                                  'Heatmap peaks are not calibrated confidence','Largest face selection only',
                                  'Saved video uses nominal FPS; JSON timestamps define actual capture timing']}
         (output/'summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
