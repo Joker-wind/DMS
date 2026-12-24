@@ -1,20 +1,34 @@
-# DMS：五模型感知与特征提取
+# DMS：四模型感知与特征提取
 
-一阶段原型，支持图片、视频和电脑摄像头。香烟检测采用专项微调权重，其余四个模型采用预训练权重。默认采用并行调度。
+一阶段原型，支持图片、视频和电脑摄像头。采用七类 YOLOv8m、人脸检测和两个关键点模型。默认采用并行调度。
 
 | 模块 | 功能 |
 | --- | --- |
-| YOLOv8s COCO | 手机、杯子、瓶子及人体框 |
-| YOLOv8s cigarette | 香烟检测框与置信度 |
+| YOLOv8m | 人体、手机、杯子、瓶子、香烟、已系与未系安全带 |
 | YOLOv8n-face | 人脸框 |
 | HRNet-W18 WFLW | 面部 98 点、眼口几何特征 |
 | HRNet-W32 COCO | 人体 17 点 |
 
 包含未标定的头部姿态近似估计。当前不做身份识别、疲劳或行为判断，吸烟行为由下游结合时序和关键点判断。半身画面中下肢点与遮挡区域关键点可能不可靠。
 
-## 香烟检测
+## 默认检测接口
 
-源码版默认加载 `realtime_perception/weights/cigarette-v8s.pt`，输入尺寸 960，沿用 `--conf`（默认 0.25）。逐帧读取 `features.jsonl` 的 `objects`，按 `label == "cigarette"` 筛选。项目类别 ID 为 80，`xyxy` 为原图像素坐标，`confidence` 为检测置信度。计时字段为 `stage_ms.yolo_cigarette_ms`。
+仓库包含 `realtime_perception/weights/seven-m.pt`，输入尺寸 960。缺少此文件时自动回退到旧版 COCO 和独立香烟模型。可在 summary.json 的 models 中确认是否有 seven-m。
+
+`features.jsonl` 的 `objects` 保留 class_id、label、confidence 和原图像素 xyxy。人体框仍单独保存在 persons。下游按 label 筛选，未检出安全带不能推断未系。统一模型耗时计入 stage_ms.yolo_objects_ms，保留 yolo_cigarette_ms 为 0。
+
+| label | class_id | 置信度下限 |
+|---|---:|---:|
+| cell phone | 67 | 0.50 |
+| cigarette | 80 | 0.45 |
+| cup | 41 | 0.35 |
+| bottle | 39 | 0.35 |
+| seat_belt | 81 | 0.40 |
+| no_seat_belt | 82 | 0.45 |
+
+实际阈值取上表与 `--conf`（默认 0.25）的较大值。人体和人脸仍使用全局阈值。
+
+## 旧版独立香烟模型
 
 训练数据经去重、筛选和单类重映射，来源为 [DrivingMonitoringSystem 的 Phone-using v3](https://universe.roboflow.com/drivingmonitoringsystem/phone-using-dhjqe-ih4ts/dataset/3) 和 [cigarette 的 Cigarette v7](https://universe.roboflow.com/cigarette-c6554/cigarette-ghnlk/dataset/7)，均采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。在保留的 61 张测试图（41 个香烟框）上，mAP@50 为 83.2%，mAP@50:95 为 52.6%。阈值 0.25、IoU 0.5 时检出 31 个，误检 5 个，漏检 10 个。车内视频表现需另行验证。
 
@@ -24,7 +38,7 @@
 
 1. 在源码目录运行 `install_gpu.bat`，安装 CUDA 版 PyTorch 并验证 GPU 张量运算。
 2. 首次获取模型权重时运行 `.venv/Scripts/python download_weights.py`。
-3. 把视频拖到 `benchmark_video.bat`。启动器使用 GPU 0，五模型并行。报告写入 `realtime_perception/outputs/benchmark-*/comparison.json`，其中包含设备名称和 CUDA 版本。
+3. 把视频拖到 `benchmark_video.bat`。启动器使用 GPU 0，四模型并行。报告写入 `realtime_perception/outputs/benchmark-*/comparison.json`，其中包含设备名称和 CUDA 版本。
 
 如需 CPU 对照，当前源码提供 `benchmark_video_cpu.bat`。下文的发行压缩包使用其自带的 CPU 启动器。
 
@@ -38,7 +52,7 @@
 
 ## 从代码启动
 
-仓库自带香烟权重，download_weights.py 负责其余四份权重。完成 Python 3.12 环境安装后运行：
+仓库自带统一检测和备用香烟权重，download_weights.py 获取人脸、关键点及备用 COCO 权重。完成 Python 3.12 环境安装后运行：
 
 ```powershell
 python -m venv .venv

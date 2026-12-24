@@ -57,7 +57,7 @@ def main():
             'system':platform.platform(),'processor':platform.processor(),'python':platform.python_version(),
             'torch':torch.__version__,'torch_cuda':torch.version.cuda,'device':args.device,'threads':args.threads,
             'gpu':torch.cuda.get_device_name(int(args.device)) if args.device.isdecimal() and torch.cuda.is_available() else None,
-            'results':results,'method':'Five models; all video frames processed; no preview or video recording. Stage times overlap in parallel mode. FPS is model-pipeline throughput, not camera FPS or screen latency.'}
+            'results':results,'method':'All video frames processed; no preview or video recording. Stage times overlap in parallel mode. FPS is model-pipeline throughput, not camera FPS or screen latency.'}
     (folder/'comparison.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     print('\n'+json.dumps(results,ensure_ascii=False,indent=2))
     print('\nSend back this report:',folder/'comparison.json')

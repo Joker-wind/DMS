@@ -1,4 +1,4 @@
-"""Driver perception with three YOLO detectors and two HRNet models."""
+"""Driver perception with YOLO detectors and two HRNet models."""
 import argparse
 import json
 import sys
@@ -72,6 +72,20 @@ def geometric_features(points):
             'inner_mouth_height_width_ratio':float(np.linalg.norm(points[90]-points[94])/mouth_width) if mouth_width>1e-6 else None}
 
 
+UNIFIED = ROOT / 'weights/seven-m.pt'
+# Per-class floors for the unified detector. --conf remains a global minimum.
+CLASS_MIN_CONF = {'cell phone': 0.50, 'cigarette': 0.45, 'cup': 0.35,
+                  'bottle': 0.35, 'seat_belt': 0.40, 'no_seat_belt': 0.45}
+PUBLIC_IDS = {'cell phone': 67, 'cup': 41, 'bottle': 39, 'cigarette': 80,
+              'seat_belt': 81, 'no_seat_belt': 82}
+
+
+def public_detection(box, names):
+    label = names[int(box.cls.item())]
+    return {'class_id': PUBLIC_IDS[label], 'label': label,
+            'confidence': float(box.conf.item()), 'xyxy': box.xyxy[0].tolist()}
+
+
 class Models:
     def __init__(self, device, threads, body_pose=True, parallel=True):
         import torch
@@ -83,10 +97,14 @@ class Models:
         self.device='cuda:'+device if device.isdecimal() else device
         if self.device.startswith('cuda') and not torch.cuda.is_available():
             raise RuntimeError('CUDA unavailable; use --device cpu or install CUDA-enabled PyTorch')
-        self.objects=YOLO(str(ROOT.parent/'yolo_objects/weights/yolov8s.pt'))
-        self.faces=YOLO(str(ROOT/'weights/yolov8n-face.pt'))
-        self.cigarettes = YOLO(str(ROOT / 'weights/cigarette-v8s.pt'))
-        self.object_ids=[i for i,n in self.objects.names.items() if n in {'cell phone','cup','bottle'}]
+        self.unified = UNIFIED.is_file()
+        self.objects = YOLO(str(UNIFIED if self.unified else ROOT.parent/'yolo_objects/weights/yolov8s.pt'))
+        self.faces = YOLO(str(ROOT/'weights/yolov8n-face.pt'))
+        self.cigarettes = None if self.unified else YOLO(str(ROOT/'weights/cigarette-v8s.pt'))
+        names = self.objects.names
+        if self.unified and (names.get(0) != 'person' or set(names.values()) != set(PUBLIC_IDS) | {'person'}):
+            raise ValueError(f'Unexpected unified classes: {names}')
+        self.object_ids = [i for i, name in names.items() if name in PUBLIC_IDS]
         vendor=ROOT/'vendor/HRNet-demo'
         sys.path.insert(0,str(vendor/'lib/models'))
         from hrnet import HighResolutionNet
@@ -163,25 +181,32 @@ class Models:
         object_options=dict(device=self.device,classes=self.object_ids+([0] if self.body_model else []),conf=conf,imgsz=640,verbose=False)
         face_options=dict(device=self.device,conf=conf,imgsz=640,verbose=False)
         cigarette_options = dict(face_options, imgsz=960)
+        cigarette_results = None
+        if self.unified:
+            object_options["imgsz"] = 960
+            timings["yolo_cigarette_ms"] = 0.0
         if self.executor:
-            cigarette_job = self.executor.submit(self.timed, self.cigarettes.predict, frame, **cigarette_options)
+            if not self.unified:
+                cigarette_job = self.executor.submit(self.timed, self.cigarettes.predict, frame, **cigarette_options)
             object_job=self.executor.submit(self.timed,self.objects.predict,frame,**object_options)
             face_job=self.executor.submit(self.timed,self.faces.predict,frame,**face_options)
             object_results,timings['yolo_objects_ms']=object_job.result()
             face_results,timings['yolo_face_ms']=face_job.result()
-            cigarette_results, timings['yolo_cigarette_ms'] = cigarette_job.result()
+            if not self.unified:
+                cigarette_results, timings['yolo_cigarette_ms'] = cigarette_job.result()
         else:
             object_results,timings['yolo_objects_ms']=self.timed(self.objects.predict,frame,**object_options)
             face_results,timings['yolo_face_ms']=self.timed(self.faces.predict,frame,**face_options)
-            cigarette_results, timings['yolo_cigarette_ms'] = self.timed(
-                self.cigarettes.predict, frame, **cigarette_options)
+            if not self.unified:
+                cigarette_results, timings['yolo_cigarette_ms'] = self.timed(
+                    self.cigarettes.predict, frame, **cigarette_options)
         objects=object_results[0];face_result=face_results[0]
-        detections=[{'class_id':int(b.cls.item()),'label':self.objects.names[int(b.cls.item())],
-                     'confidence':float(b.conf.item()),'xyxy':b.xyxy[0].tolist()} for b in objects.boxes if int(b.cls.item())!=0]
-        # Reserve ID 80 after the COCO range. Local cigarette class 0 would collide with person.
-        for box in cigarette_results[0].boxes:
-            detections.append({'class_id': 80, 'label': 'cigarette',
-                               'confidence': float(box.conf.item()), 'xyxy': box.xyxy[0].tolist()})
+        detections = [public_detection(box, self.objects.names) for box in objects.boxes
+                      if int(box.cls.item()) != 0]
+        if self.unified:
+            detections = [d for d in detections if d['confidence'] >= CLASS_MIN_CONF[d['label']]]
+        if cigarette_results is not None:
+            detections.extend(public_detection(box, {0: 'cigarette'}) for box in cigarette_results[0].boxes)
         persons=[b.xyxy[0].tolist() for b in objects.boxes if int(b.cls.item())==0]
         face_boxes=[{'xyxy':b.xyxy[0].tolist(),'confidence':float(b.conf.item())} for b in face_result.boxes]
         # Single-driver prototype: pick largest face. Not identity tracking.
@@ -348,7 +373,7 @@ def main():
         summary={'processed_frames':count,'no_face_frames':no_face,'mean_processing_ms':float(np.mean(times)) if times else None,
                  'scheduling':'serial' if args.serial else 'parallel',
                  'wall_seconds':time.monotonic()-t0,'output':str(output.resolve()),'device':args.device,
-                 'models':['YOLOv8s-COCO','YOLOv8n-face','YOLOv8s-cigarette','HRNet-W18-WFLW98']+(['HRNet-W32-COCO17'] if not args.no_body_pose else []),
+                 'models':(['seven-m','YOLOv8n-face','HRNet-W18-WFLW98'] if models.unified else ['YOLOv8s-COCO','YOLOv8n-face','YOLOv8s-cigarette','HRNet-W18-WFLW98'])+(['HRNet-W32-COCO17'] if not args.no_body_pose else []),
                  'pose':'approximate_uncalibrated','video_recorded':bool(args.save_video),
                  'limitations':['No identity recognition or behavior decisions','Cigarette detections alone do not establish smoking',
                                  'Heatmap peaks are not calibrated confidence','Largest face selection only',
