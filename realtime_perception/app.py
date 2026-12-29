@@ -87,7 +87,7 @@ def public_detection(box, names):
 
 
 class Models:
-    def __init__(self, device, threads, body_pose=True, parallel=True):
+    def __init__(self, device, threads, body_pose=True, parallel=True, phone_verifier='v1', video=True, phone_temporal=True, object_model='coco-m', phone_min_conf=.55):
         import torch
         import yaml
         from yacs.config import CfgNode
@@ -97,11 +97,38 @@ class Models:
         self.device='cuda:'+device if device.isdecimal() else device
         if self.device.startswith('cuda') and not torch.cuda.is_available():
             raise RuntimeError('CUDA unavailable; use --device cpu or install CUDA-enabled PyTorch')
-        self.unified = UNIFIED.is_file()
-        self.objects = YOLO(str(UNIFIED if self.unified else ROOT.parent/'yolo_objects/weights/yolov8s.pt'))
+        if object_model == 'coco-m' and not UNIFIED.is_file():
+            raise FileNotFoundError(f'Missing cigarette and seat belt detector: {UNIFIED}')
+        self.five_model = object_model == 'seven-640'
+        self.unified = self.five_model or (object_model == 'auto' and UNIFIED.is_file())
+        self.class_floors = CLASS_MIN_CONF.copy()
+        if self.five_model:
+            self.class_floors.update({'cell phone': .30, 'cup': .25, 'bottle': .25})
+        self.aux_unified = not self.unified and UNIFIED.is_file()
+        self.coco_name = 'yolov8m' if object_model == 'coco-m' else 'yolov8s'
+        self.verifier_name = None
+        self.phone_min_conf = phone_min_conf
+        self.phone_verifier = None
+        if phone_verifier != 'off':
+            if __package__:
+                from .verifier import PhoneVerifier, WEIGHTS, LEGACY_WEIGHTS, TUNED_WEIGHTS
+            else:
+                from verifier import PhoneVerifier, WEIGHTS, LEGACY_WEIGHTS, TUNED_WEIGHTS
+            weights = {'v1':LEGACY_WEIGHTS,'v2':TUNED_WEIGHTS}.get(phone_verifier,WEIGHTS)
+            if phone_verifier != 'auto' or ((self.unified or self.aux_unified) and weights.is_file()):
+                self.verifier_name = weights.stem
+                self.phone_verifier = PhoneVerifier(self.device, weights=weights, frames=2 if video else 1, temporal=phone_temporal)
+            elif self.unified:
+                print(f'Phone verification disabled, missing {WEIGHTS}', file=sys.stderr)
+        object_path = UNIFIED if self.unified else ROOT.parent/'yolo_objects/weights'/(self.coco_name+'.pt')
+        if not object_path.is_file():
+            raise FileNotFoundError(object_path)
+        self.objects = YOLO(str(object_path))
         self.faces = YOLO(str(ROOT/'weights/yolov8n-face.pt'))
-        self.cigarettes = None if self.unified else YOLO(str(ROOT/'weights/cigarette-v8s.pt'))
+        self.cigarettes = None if self.unified else YOLO(str(UNIFIED if self.aux_unified else ROOT/'weights/cigarette-v8s.pt'))
         names = self.objects.names
+        if self.aux_unified and not {'cigarette','seat_belt','no_seat_belt'} <= set(self.cigarettes.names.values()):
+            raise ValueError('Invalid auxiliary detector classes')
         if self.unified and (names.get(0) != 'person' or set(names.values()) != set(PUBLIC_IDS) | {'person'}):
             raise ValueError(f'Unexpected unified classes: {names}')
         self.object_ids = [i for i, name in names.items() if name in PUBLIC_IDS]
@@ -175,15 +202,18 @@ class Models:
                 'visible_mask':visible,'display_peak_threshold':threshold,
                 'crop_transform':{'left':left,'top':top,'width':width,'height':height}}
 
-    def process(self, frame, conf):
+    def process(self, frame, conf, timestamp_ms=None):
         start=time.perf_counter()
         timings={}
         object_options=dict(device=self.device,classes=self.object_ids+([0] if self.body_model else []),conf=conf,imgsz=640,verbose=False)
         face_options=dict(device=self.device,conf=conf,imgsz=640,verbose=False)
         cigarette_options = dict(face_options, imgsz=960)
+        if self.aux_unified:
+            cigarette_options['classes'] = [i for i,name in self.cigarettes.names.items()
+                                            if name in ('cigarette','seat_belt','no_seat_belt')]
         cigarette_results = None
         if self.unified:
-            object_options["imgsz"] = 960
+            object_options["imgsz"] = 640 if self.five_model else 960
             timings["yolo_cigarette_ms"] = 0.0
         if self.executor:
             if not self.unified:
@@ -204,9 +234,17 @@ class Models:
         detections = [public_detection(box, self.objects.names) for box in objects.boxes
                       if int(box.cls.item()) != 0]
         if self.unified:
-            detections = [d for d in detections if d['confidence'] >= CLASS_MIN_CONF[d['label']]]
+            detections = [d for d in detections if d['confidence'] >= self.class_floors[d['label']]]
+        if self.phone_min_conf:
+            detections = [d for d in detections if d['label'] != 'cell phone' or d['confidence'] >= self.phone_min_conf]
         if cigarette_results is not None:
-            detections.extend(public_detection(box, {0: 'cigarette'}) for box in cigarette_results[0].boxes)
+            names = self.cigarettes.names if self.aux_unified else {0:'cigarette'}
+            for box in cigarette_results[0].boxes:
+                d = public_detection(box, names)
+                if not self.aux_unified or d['confidence'] >= CLASS_MIN_CONF[d['label']]:
+                    detections.append(d)
+        if self.phone_verifier is not None:
+            detections,timings['phone_verifier_ms'] = self.timed(self.phone_verifier.filter,frame,detections,timestamp_ms)
         persons=[b.xyxy[0].tolist() for b in objects.boxes if int(b.cls.item())==0]
         face_boxes=[{'xyxy':b.xyxy[0].tolist(),'confidence':float(b.conf.item())} for b in face_result.boxes]
         # Single-driver prototype: pick largest face. Not identity tracking.
@@ -310,6 +348,12 @@ def main():
     parser.add_argument('--conf',type=float,default=.25)
     parser.add_argument('--max-frames',type=int,default=0)
     parser.add_argument('--headless',action='store_true')
+    parser.add_argument('--no-phone-temporal',action='store_true',help='Use original two-frame phone verification only')
+    parser.add_argument('--phone-min-conf',type=float,default=.55,help='Extra phone-only confidence floor')
+    parser.add_argument('--object-model',choices=('auto','coco-s','coco-m','seven-640'),default='coco-m',
+                        help='Use COCO or the unified seven-class detector at 640')
+    parser.add_argument('--phone-verifier',choices=('auto','on','off','v1','v2'),default='v1',
+                        help='Verify phone crops, auto enables with unified YOLO and local weights')
     parser.add_argument('--serial',action='store_true',help='Disable parallel branches for comparison')
     parser.add_argument('--no-body-pose',action='store_true',help='Use original three-model pipeline for comparison')
     parser.add_argument('--save-video',action='store_true',help='Opt in to recording annotated camera/video frames')
@@ -317,8 +361,9 @@ def main():
     args=parser.parse_args()
     output=args.output or ROOT/'outputs'/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True,exist_ok=False)
-    models=Models(args.device,args.threads,body_pose=not args.no_body_pose,parallel=not args.serial)
     source=Path(args.source);image=not args.source.isdecimal() and source.suffix.lower() in {'.jpg','.jpeg','.png','.bmp','.webp'}
+    models=Models(args.device,args.threads,body_pose=not args.no_body_pose,parallel=not args.serial,
+                  phone_verifier=args.phone_verifier,video=not image,phone_temporal=not args.no_phone_temporal,object_model=args.object_model,phone_min_conf=args.phone_min_conf)
     cap=reader=writer=None;count=0;times=[];no_face=0;last=-1
     t0=time.monotonic()
     try:
@@ -344,7 +389,7 @@ def main():
                     ok,frame=cap.read()
                     if not ok:break
                     index=count;capture_time=time.monotonic();source_ms=cap.get(cv2.CAP_PROP_POS_MSEC)
-                annotated,record=models.process(frame,args.conf)
+                annotated,record=models.process(frame,args.conf,source_ms)
                 record.update(frame_index=index,timestamp_ms=source_ms,shape_hw=list(frame.shape[:2]),
                               frame_age_ms=(time.monotonic()-capture_time)*1000)
                 log.write(json.dumps(record,ensure_ascii=False,allow_nan=False)+'\n');log.flush()
@@ -373,7 +418,9 @@ def main():
         summary={'processed_frames':count,'no_face_frames':no_face,'mean_processing_ms':float(np.mean(times)) if times else None,
                  'scheduling':'serial' if args.serial else 'parallel',
                  'wall_seconds':time.monotonic()-t0,'output':str(output.resolve()),'device':args.device,
-                 'models':(['seven-m','YOLOv8n-face','HRNet-W18-WFLW98'] if models.unified else ['YOLOv8s-COCO','YOLOv8n-face','YOLOv8s-cigarette','HRNet-W18-WFLW98'])+(['HRNet-W32-COCO17'] if not args.no_body_pose else []),
+                 'object_model':args.object_model,
+                 'phone_verifier':models.verifier_name,'phone_min_conf':args.phone_min_conf,
+                 'models':(['seven-m','YOLOv8n-face','HRNet-W18-WFLW98'] if models.unified else [models.coco_name+'-COCO','YOLOv8n-face','seven-m-belt-cigarette' if models.aux_unified else 'YOLOv8s-cigarette','HRNet-W18-WFLW98'])+(['MobileNetV3-phone'] if models.phone_verifier else [])+(['HRNet-W32-COCO17'] if not args.no_body_pose else []),
                  'pose':'approximate_uncalibrated','video_recorded':bool(args.save_video),
                  'limitations':['No identity recognition or behavior decisions','Cigarette detections alone do not establish smoking',
                                  'Heatmap peaks are not calibrated confidence','Largest face selection only',

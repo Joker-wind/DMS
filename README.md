@@ -1,32 +1,34 @@
-# DMS：四模型感知与特征提取
+# DMS 六模型感知与特征提取
 
-一阶段原型，支持图片、视频和电脑摄像头。采用七类 YOLOv8m、人脸检测和两个关键点模型。默认采用并行调度。
+当前默认配置与 `test_coco_phone.bat` 一致。支持图片、视频和摄像头，默认并行推理。
 
-| 模块 | 功能 |
+| 模型 | 功能 |
 | --- | --- |
-| YOLOv8m | 人体、手机、杯子、瓶子、香烟、已系与未系安全带 |
+| YOLOv8m COCO，640 | 人体、手机、杯子、瓶子 |
+| seven-m，960 | 香烟、已系和未系安全带 |
+| MobileNetV3-Small V1 | 复核手机候选框 |
 | YOLOv8n-face | 人脸框 |
 | HRNet-W18 WFLW | 面部 98 点、眼口几何特征 |
 | HRNet-W32 COCO | 人体 17 点 |
 
-包含未标定的头部姿态近似估计。当前不做身份识别、疲劳或行为判断，吸烟行为由下游结合时序和关键点判断。半身画面中下肢点与遮挡区域关键点可能不可靠。
+Windows NVIDIA 用户先运行 `install_gpu.bat`，再运行 `.venv/Scripts/python download_weights.py`。双击 `test_coco_phone.bat` 启动 GPU 0 和摄像头 0，同时保存标注视频与逐帧日志。按 Q 或 Esc 结束。如不需要完整录像，运行 `realtime_perception/start_camera.bat --device 0`。
 
 ## 默认检测接口
 
-仓库包含 `realtime_perception/weights/seven-m.pt`，输入尺寸 960。缺少此文件时自动回退到旧版 COCO 和独立香烟模型。可在 summary.json 的 models 中确认是否有 seven-m。
+手机先通过 COCO 检测，再用 V1 对扩展后的局部图像复核，手机分数下限为 0.45。视频通常要求连续两帧确认。近期同位置有杯瓶证据时抑制弱手机框，稳定手机短暂丢失一帧后可用高分候选恢复。单图不使用时序。输出的 confidence 仍是 YOLO 分数。复核器不生成新框，也不改写其他物品类别。
 
-`features.jsonl` 的 `objects` 保留 class_id、label、confidence 和原图像素 xyxy。人体框仍单独保存在 persons。下游按 label 筛选，未检出安全带不能推断未系。统一模型耗时计入 stage_ms.yolo_objects_ms，保留 yolo_cigarette_ms 为 0。
+`features.jsonl` 的 objects 保留 class_id、label、confidence 和原图像素 xyxy。人体框仍保存在 persons。未检出安全带不能推断未系。stage_ms 中 yolo_objects_ms 对应 COCO，yolo_cigarette_ms 对应香烟和安全带，phone_verifier_ms 对应手机复核。summary.json 中可核对 models、phone_verifier 和 phone_min_conf。
 
-| label | class_id | 置信度下限 |
+| label | class_id | 默认检测下限 |
 |---|---:|---:|
-| cell phone | 67 | 0.50 |
+| cell phone | 67 | 0.55 |
 | cigarette | 80 | 0.45 |
-| cup | 41 | 0.35 |
-| bottle | 39 | 0.35 |
+| cup | 41 | 0.25 |
+| bottle | 39 | 0.25 |
 | seat_belt | 81 | 0.40 |
 | no_seat_belt | 82 | 0.45 |
 
-实际阈值取上表与 `--conf`（默认 0.25）的较大值。人体和人脸仍使用全局阈值。
+全局 `--conf` 默认为 0.25，手机另受 `--phone-min-conf` 限制。当前配置仅提取特征，不判断身份或行为。遮挡、手机侧面和瓶底正对镜头仍可能漏检。头部姿态为未标定的近似值。
 
 ## 旧版独立香烟模型
 
@@ -38,7 +40,7 @@
 
 1. 在源码目录运行 `install_gpu.bat`，安装 CUDA 版 PyTorch 并验证 GPU 张量运算。
 2. 首次获取模型权重时运行 `.venv/Scripts/python download_weights.py`。
-3. 把视频拖到 `benchmark_video.bat`。启动器使用 GPU 0，四模型并行。报告写入 `realtime_perception/outputs/benchmark-*/comparison.json`，其中包含设备名称和 CUDA 版本。
+3. 把视频拖到 `benchmark_video.bat`。启动器使用 GPU 0，六模型并行。报告写入 `realtime_perception/outputs/benchmark-*/comparison.json`，其中包含设备名称和 CUDA 版本。
 
 如需 CPU 对照，当前源码提供 `benchmark_video_cpu.bat`。下文的发行压缩包使用其自带的 CPU 启动器。
 
@@ -52,7 +54,7 @@
 
 ## 从代码启动
 
-仓库自带统一检测和备用香烟权重，download_weights.py 获取人脸、关键点及备用 COCO 权重。完成 Python 3.12 环境安装后运行：
+仓库自带 YOLOv8m COCO、seven-m、手机复核 V1 和备用香烟权重。download_weights.py 从旧发行包获取人脸、关键点及备用 YOLOv8s 权重。完成 Python 3.12 环境安装后运行：
 
 ```powershell
 python -m venv .venv
